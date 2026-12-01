@@ -129,6 +129,35 @@ def estado():
 def detener(port):
     ps("Get-NetTCPConnection -LocalPort %d -State Listen -ErrorAction SilentlyContinue | ForEach-Object { Stop-Process -Id $_.OwningProcess -Force -ErrorAction SilentlyContinue }" % int(port))
 
+# Programación: última lectura en memoria; se renueva por detrás para que la ventana abra al instante
+PC = {"b": None, "t": 0.0, "gen": 0}
+PLOCK = threading.Lock()
+
+def prog_ps(args):
+    try:
+        r = subprocess.run(["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", PROG] + args, capture_output=True, timeout=90, creationflags=0x08000000)
+        return (r.stdout or b"").strip() or json.dumps({"ok": False, "error": (r.stderr or b"").decode("utf-8", "ignore")[-300:]}).encode("utf-8")
+    except subprocess.TimeoutExpired:
+        return b'{"ok":false,"error":"sin respuesta en 90 s"}'
+
+def prog_leer(desde):
+    with PLOCK:  # una sola lectura a la vez; si otra terminó mientras esperaba, sirve
+        if PC["b"] and PC["t"] >= desde: return PC["b"]
+        ini, gen = time.time(), PC["gen"]
+        b = prog_ps(["-Accion", "estado"])
+        if gen == PC["gen"] and (b.startswith(b'{"ok":true') or b'"ok":true' in b):
+            PC["b"], PC["t"] = b, ini
+        return b
+
+def prog_invalida():
+    PC["gen"] += 1; PC["b"], PC["t"] = None, 0.0
+
+def prog_refresco():
+    while True:
+        try: prog_leer(time.time() - 150)
+        except Exception: pass
+        time.sleep(30)
+
 class H(BaseHTTPRequestHandler):
     def log_message(self, *a): pass
     def do_GET(self):
@@ -171,11 +200,16 @@ class H(BaseHTTPRequestHandler):
                 if not re.fullmatch(r"[a-z0-9-]{1,40}", pid) or not re.fullmatch(r"[A-Za-z0-9+/=]{0,12000}", d) or m not in ("config", "prueba"):
                     self.send_response(400); self.end_headers(); return
                 args = ["-Accion", "guardar", "-Id", pid, "-Datos", d] if p.path.endswith("guardar") else ["-Accion", "correr", "-Id", pid, "-Modo", m]
-            try:
-                r = subprocess.run(["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", PROG] + args, capture_output=True, timeout=60, creationflags=0x08000000)
-                b = (r.stdout or b"").strip() or json.dumps({"ok": False, "error": (r.stderr or b"").decode("utf-8", "ignore")[-300:]}).encode("utf-8")
-            except subprocess.TimeoutExpired:
-                b = b'{"ok":false,"error":"sin respuesta en 60 s"}'
+            if p.path == "/prog":
+                if "fresco" in q: b = prog_leer(time.time())
+                else:
+                    b = PC["b"]
+                    if not b or time.time() - PC["t"] > 300: b = prog_leer(time.time() - 300)
+            else:
+                prog_invalida()
+                b = prog_ps(args)
+                prog_invalida()
+                threading.Thread(target=prog_leer, args=(time.time(),), daemon=True).start()
             self.send_response(200); self.send_header("Access-Control-Allow-Origin", "*"); self.send_header("Content-Type", "application/json; charset=utf-8"); self.end_headers(); self.wfile.write(b); return
         if p.path == "/detener":
             q = (parse_qs(p.query).get("p") or [""])[0]
@@ -201,4 +235,6 @@ class H(BaseHTTPRequestHandler):
 
 if __name__ == "__main__":
     import threading; threading.Thread(target=refresco, daemon=True).start()
-    HTTPServer(("127.0.0.1", 8799), H).serve_forever()
+    srv = HTTPServer(("127.0.0.1", 8799), H)
+    threading.Thread(target=prog_refresco, daemon=True).start()
+    srv.serve_forever()
