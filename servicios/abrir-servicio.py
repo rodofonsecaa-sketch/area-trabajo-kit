@@ -57,7 +57,7 @@ def sync():
     mins = (datetime.datetime.now() - fe).total_seconds() / 60
     try: run = ps("(Get-ScheduledTask SyncADrive).State") == "Running"
     except Exception: run = False
-    if run: return {"ok": mins < 180 and ln.endswith("OK"), "txt": "al dia (copia diaria de Descargas en curso)" if mins < 180 else "copiando Descargas hace %d min" % mins}
+    if run: return {"ok": mins < 180 and ln.endswith("OK"), "txt": "al día (copia en curso)" if mins < 180 else "copiando hace %d min" % mins}
     return {"ok": ln.endswith("OK") and mins < 45, "txt": "última copia hace %d min" % mins + ("" if ln.endswith("OK") else ": " + ln[17:70])}
 def kb(p):
     return round(os.path.getsize(p) / 1024, 1) if os.path.exists(p) else 0
