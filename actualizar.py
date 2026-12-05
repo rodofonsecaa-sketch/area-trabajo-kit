@@ -3,6 +3,19 @@ El Área de Trabajo suma como "Nuevo" lo que no esté ya en data.js. Corre solo 
 import json, os, re, datetime
 from pathlib import Path
 
+# Una sola copia a la vez: varias sesiones juntas apilaban procesos sobre Drive y frenaban el arranque de Claude
+import msvcrt, tempfile
+_lock = open(os.path.join(tempfile.gettempdir(), "actualizar.lock"), "w")
+try:
+    msvcrt.locking(_lock.fileno(), msvcrt.LK_NBLCK, 1)
+except OSError:
+    raise SystemExit(0)
+# Como hook de inicio basta cada 6 h (una corrida en Drive tarda minutos). A mano: --forzar
+import sys, time
+_auto = os.path.join(os.path.dirname(os.path.abspath(__file__)), "auto.js")
+if "--forzar" not in sys.argv and os.path.exists(_auto) and time.time() - os.path.getmtime(_auto) < 6 * 3600:
+    raise SystemExit(0)
+
 # BASE = carpeta de proyectos, tomada de "base" en data.js (si está vacía, la carpeta que contiene Area-de-Trabajo)
 _b = re.search(r'base:\s*"([^"]*)"', Path(__file__).with_name("data.js").read_text(encoding="utf-8")).group(1)
 BASE = Path(_b) if _b else Path(__file__).resolve().parent.parent
