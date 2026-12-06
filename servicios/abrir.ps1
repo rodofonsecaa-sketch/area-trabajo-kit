@@ -7,7 +7,7 @@ $chrome = @("$env:ProgramFiles\Google\Chrome\Application\chrome.exe", "${env:Pro
 function Web([string]$u) { if ($chrome) { Start-Process $chrome -ArgumentList """$u""" } else { Start-Process $u } }
 # Accion fija abrir:actualizar -> lee todo Claude en VS Code (actualizar.py) y abre el Área de Trabajo local. Sin argumentos externos.
 if ($Uri -match '^abrir:/*actualizar(-local)?/?$') {
-  python (Join-Path $inf 'actualizar.py') | Out-Null
+  python (Join-Path $inf 'actualizar.py') --forzar | Out-Null
   Start-Process pythonw -ArgumentList ('"' + (Join-Path $inf 'generador\bq_reportes.py') + '"') -WindowStyle Hidden
   if ($Uri -notmatch 'local') { Web (Join-Path $inf 'index.html') }
   exit 0
