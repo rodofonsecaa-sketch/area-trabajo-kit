@@ -213,7 +213,58 @@ function vBuscar(q){
   return '<section class="vh"><span class="bar"></span><div><h2>“'+esc(q)+'”</h2><p>'+its.length+' resultados'+(ch.length?' · '+ch.length+' chats':'')+'</p></div></section>'+list(its)+(ch.length?'<section class="reci"><h3 class="qh">Chats que coinciden <small>se abren en Claude Code</small></h3><div class="rgrid">'+ch.map(([p,s])=>'<a class="rc" href="'+chatU(s)+'"><span class="rp">'+esc(p)+'</span><span class="rt">'+esc(s.t)+'</span><span class="rf">'+esc(s.f)+'</span></a>').join('')+'</div></section>':'');
 }
 
-const VIEWS=['inicio','flujo','marco','salud','bq','todo','prog'].concat(D.categorias.map(c=>c.id));
+/* ===== SAP · Transacciones (saptx.js, lo genera Auditoria SAP QVK/scripts/tarjetas.py) ===== */
+const SAP=window.SAPTX||[];
+const SF={q:'',area:'',tipo:'',fav:false,mod:''};
+const SAREA={'Compras':'#3b82f6','Materiales e inventario':'#14b8a6','Ventas y despacho':'#f97316','Producción':'#a855f7','Calidad':'#22c55e','Finanzas':'#eab308','Controlling':'#ec4899','Proyectos':'#06b6d4','Otros y sistema':'#94a3b8'};
+const STIPO={ver:['Consulta','#4ade9b','Solo lee datos.'],mod:['Modifica datos','#f5c04b','Puede crear o cambiar datos: revisar antes de grabar.'],rev:['Por confirmar','#a3aac4','No está confirmado si solo lee o también modifica.']};
+const SCAMPO={CTextField:'Campo con ayuda de búsqueda',TextField:'Texto',CheckBox:'Casilla',RadioButton:'Opción',ComboBox:'Lista desplegable'};
+const sinl=s=>esc(s).replace(/`([^`]*)`/g,'<code>$1</code>').replace(/\*\*(.+?)\*\*/g,'<b>$1</b>');
+function smd(t){let o='',tab=0,pre=0,ul=0;for(const l of t.split('\n')){
+  if(l.startsWith('```')){o+=pre?'</pre>':'<pre>';pre=!pre;continue}if(pre){o+=esc(l)+'\n';continue}
+  const li=l.match(/^\s*(?:[-*]|\d+\.) (.*)/);if(!li&&ul){o+='</ul>';ul=0}
+  if(l.startsWith('|')){if(/^\|[\s:|-]+\|$/.test(l))continue;const g=tab?'td':'th';if(!tab){o+='<table>';tab=1}o+='<tr>'+l.replace(/^\||\|$/g,'').split('|').map(c=>'<'+g+'>'+sinl(c.trim())+'</'+g+'>').join('')+'</tr>';continue}
+  if(tab){o+='</table>';tab=0}
+  const h=l.match(/^(#+) (.*)/);if(h){o+='<h4>'+sinl(h[2])+'</h4>';continue}
+  if(li){if(!ul){o+='<ul>';ul=1}o+='<li>'+sinl(li[1])+'</li>';continue}
+  if(l.trim())o+='<p>'+sinl(l)+'</p>'}
+  return o+(tab?'</table>':'')+(ul?'</ul>':'')+(pre?'</pre>':'')}
+const sres=x=>x.que||x.usos.join(' · ')||x.n;
+const spide=x=>[...new Set(x.campos.filter(c=>/TextField|ComboBox/.test(c[2])&&/[a-záéíóú]{3}/i.test(c[1])&&c[1]!=='Posición').map(c=>c[1]))].slice(0,4);
+const spill=(t,c)=>'<span class="chip" style="--sc:'+c+'">'+t+'</span>';
+const scard=x=>{const t=STIPO[x.tipo],p=spide(x);return '<div class="card sapc" role="button" tabindex="0" data-sap="'+esc(x.c)+'" style="--cc:'+SAREA[x.area]+'"><div class="sapc-h"><b>'+esc(x.c)+'</b>'+(x.fav?'<i title="Favorita">★</i>':'')+spill(t[0],t[1])+'</div><h3>'+esc(x.n)+'</h3>'+(sres(x)!==x.n?'<p class="sapc-q">'+esc(sres(x))+'</p>':'')+'<div class="sapc-f">'+(p.length?'<p><small>Pide</small>'+p.map(v=>'<span>'+esc(v)+'</span>').join('')+'</p>':'')+'<em>'+esc(x.mod)+' · '+x.campos.length+' campos · '+x.nroles+' roles</em></div></div>'};
+function sapList(){
+  const ts=nrm(SF.q).split(/\s+/).filter(Boolean);
+  const base=SAP.filter(x=>{if(SF.tipo&&x.tipo!==SF.tipo)return false;if(SF.fav&&!x.fav)return false;if(SF.mod&&x.mod!==SF.mod)return false;if(!ts.length)return true;const h=nrm([x.c,x.n,x.que,x.usos.join(' '),x.area,x.campos.map(c=>c[0]+' '+c[1]).join(' ')].join(' '));return ts.every(t=>h.includes(t))});
+  $('#sapa').innerHTML=['',...Object.keys(SAREA)].map(a=>{const n=a?base.filter(x=>x.area===a).length:base.length;return '<button class="sapf'+(SF.area===a?' on':'')+'" data-saparea="'+a+'" style="--cc:'+(SAREA[a]||'#b4a2ff')+'"><i></i>'+(a||'Todas las áreas')+' <b>'+n+'</b></button>'}).join('');
+  const l=base.filter(x=>!SF.area||x.area===SF.area);
+  if(ts.length){const s=x=>nrm(x.c)===ts[0]?3:nrm(x.c).startsWith(ts[0])?2:nrm(x.n).includes(ts[0])?1:0;l.sort((a,b)=>s(b)-s(a))}
+  const grid=a=>'<div class="grid sapgrid">'+a.map(scard).join('')+'</div>';
+  $('#sapg').innerHTML=!l.length?'<p class="empty">Nada con esos filtros.</p>':ts.length?'<h3 class="sec"><i></i>Resultados <small>'+l.length+'</small></h3>'+grid(l):Object.keys(SAREA).map(a=>{const g=l.filter(x=>x.area===a);return g.length?'<h3 class="sec" style="--cc:'+SAREA[a]+'"><i></i>'+a+' <small>'+g.length+'</small></h3>'+grid(g):''}).join('');
+}
+function vSap(){
+  const op=(v,t,s)=>'<option value="'+esc(v)+'"'+(v===s?' selected':'')+'>'+esc(t)+'</option>';
+  return '<section class="vh" style="--cc:#0a8fdb"><span class="bar"></span><div><p class="kick">SAP · QVK (ambiente de pruebas)</p><h2>Transacciones</h2><p>'+SAP.length+' transacciones de mi usuario, ordenadas por área. '+SAP.filter(x=>x.tipo==='ver').length+' de consulta, '+SAP.filter(x=>x.tipo==='mod').length+' modifican datos, '+SAP.filter(x=>x.fav).length+' favoritas.</p></div></section><div class="sapq"><input id="sapq" type="search" placeholder="¿Qué necesitas? Transacción, tarea o campo (ME23N, stock, proveedor)" value="'+esc(SF.q)+'"><select id="sapt" aria-label="Tipo de acceso">'+op('','Consulta y modificación',SF.tipo)+Object.entries(STIPO).map(([k,v])=>op(k,v[0],SF.tipo)).join('')+'</select><select id="sapm" aria-label="Carpeta de menú">'+op('','Todas las carpetas',SF.mod)+[...new Set(SAP.map(x=>x.mod))].sort().map(m=>op(m,m,SF.mod)).join('')+'</select><label><input id="sapfav" type="checkbox"'+(SF.fav?' checked':'')+'> ★ Favoritas</label></div><div id="sapa" class="sapa"></div><div id="sapg"></div>';
+}
+function sapSheet(c,tab){
+  const x=SAP.find(s=>s.c===c);if(!x)return;tab=tab||'res';
+  const t=STIPO[x.tipo],col=SAREA[x.area];
+  const dato=(k,v)=>v?'<div class="sapk"><small>'+k+'</small><b>'+v+'</b></div>':'';
+  const tabla=(tit,l)=>l.length?'<h4>'+tit+' <small>'+l.length+'</small></h4><table><tr><th>Dato</th><th>Campo técnico</th><th>Tipo</th></tr>'+l.map(c=>'<tr><td>'+esc(c[1]||'(sin etiqueta)')+'</td><td><code>'+esc(c[0])+'</code></td><td>'+esc(SCAMPO[c[2]]||c[2])+'</td></tr>').join('')+'</table>':'';
+  const rel=SAP.filter(s=>s.c!==x.c&&s.mod===x.mod&&s.area===x.area).slice(0,8);
+  const body={
+    res:()=>(x.ojo?'<p class="sapw">'+esc(x.ojo)+'</p>':'')+'<h4>Para qué sirve</h4><p>'+esc(x.que||x.n)+'</p>'+(x.usos.length?'<h4>Úsala cuando necesites</h4><ul>'+x.usos.map(u=>'<li>'+esc(u)+'</li>').join('')+'</ul>':'')+'<h4>Cómo entrar</h4><ol><li>En SAP, escribe <code>/n'+esc(x.c)+'</code> en el campo de comandos y presiona Enter.</li>'+(spide(x).length?'<li>Completa: '+spide(x).map(esc).join(', ')+'.</li>':'')+(x.tipo==='ver'?'<li>Ejecuta con <code>F8</code> o Enter, según la pantalla.</li>':'<li>Revisa los datos antes de grabar.</li>')+'</ol>'+(rel.length?'<h4>Relacionadas en la misma carpeta</h4><div class="saprel">'+rel.map(s=>'<button class="btn sm" data-sap="'+esc(s.c)+'"><b>'+esc(s.c)+'</b> '+esc(s.n)+'</button>').join('')+'</div>':''),
+    paso:()=>x.ficha?smd(x.ficha):'<p>Esta transacción no tiene guía escrita.</p>',
+    campos:()=>x.campos.length?tabla('Datos que se completan',x.campos.filter(c=>!/CheckBox|RadioButton/.test(c[2])))+tabla('Casillas y opciones',x.campos.filter(c=>/CheckBox|RadioButton/.test(c[2])))+(x.otros?smd(x.otros.replace(/\n/g,'\n\n')):''):'<p>No se leyeron campos de entrada.</p>',
+    acc:()=>'<h4>En el menú SAP</h4><p>'+esc(x.p||'Sin carpeta')+(x.fav?' · ★ Favorita':'')+'</p><h4>Roles que la habilitan <small>'+x.nroles+'</small></h4>'+(x.acc.length?'<table><tr><th>Rol</th><th>Sociedades</th></tr>'+x.acc.map(([r,s])=>'<tr><td><code>'+esc(r)+'</code></td><td>'+(s.length?'<div class="sapsoc">'+s.map(([k,n])=>'<span class="tag">'+esc(k)+(n?' · '+esc(n):'')+'</span>').join('')+'</div>':'Acceso total')+'</td></tr>').join('')+'</table>':'<p>No identificado.</p>')
+  };
+  const tabs=[['res','Resumen'],['paso','Paso a paso'],['campos','Campos ('+x.campos.length+')'],['acc','Accesos ('+x.nroles+')']];
+  $('#shc').innerHTML='<div class="sapd" style="--cc:'+col+'"><p class="sh-c" style="color:'+col+'">'+x.area+'</p><h2>'+esc(x.c)+(x.fav?' <span title="Favorita">★</span>':'')+'</h2><p class="sh-d">'+esc(x.n)+'</p><div class="meta">'+spill(t[0],t[1])+'<span class="tag">'+t[2]+'</span></div><div class="sapks">'+dato('Carpeta de menú',esc(x.mod))+dato('Pantalla SAP',esc(x.titulo))+dato('Programa',x.prog?esc(x.prog)+' · '+esc(x.dyn):'')+'</div><div class="saptabs" role="tablist">'+tabs.map(([k,n])=>'<button role="tab" aria-selected="'+(k===tab)+'" class="'+(k===tab?'on':'')+'" data-saptab="'+k+'" data-sapc="'+esc(x.c)+'">'+n+'</button>').join('')+'</div><div class="sapb">'+body[tab]()+'</div></div>';
+  const p=$('.sh-p');p.classList.add('wide');p.style.setProperty('--cc',col);$('#sheet').hidden=false;p.scrollTop=0;$('.sh-x').focus();
+}
+document.addEventListener('input',e=>{const k={sapq:'q',sapt:'tipo',sapm:'mod',sapfav:'fav'}[e.target.id];if(!k)return;SF[k]=k==='fav'?e.target.checked:e.target.value;sapList()});
+document.addEventListener('click',e=>{if(!e.target.closest)return;const a=e.target.closest('[data-saparea]');if(a){SF.area=a.dataset.saparea;sapList();return}const t=e.target.closest('[data-saptab]');if(t){sapSheet(t.dataset.sapc,t.dataset.saptab);return}const c=e.target.closest('[data-sap]');if(c)sapSheet(c.dataset.sap)});
+const VIEWS=['inicio','flujo','marco','salud','bq','todo','prog','sapt'].concat(D.categorias.map(c=>c.id));
 let view='inicio';
 function nb(v,t,ct,cc){return '<button class="nb" data-v="'+v+'"'+(cc?' style="--cc:'+cc+'"':'')+'><span class="dot"></span><span>'+esc(t)+'</span>'+(ct!=null?'<span class="ct">'+ct+'</span>':'')+'</button>'}
 function nav(){
@@ -221,13 +272,14 @@ function nav(){
   let h='<div class="navg">Visión</div>'+nb('inicio','Inicio')+nb('flujo','Cómo fluye',null,'#d9773f')+nb('marco','Marco de trabajo',null,'#1f9e89')+nb('salud','Salud y uso',null,'#2fb34a')+nb('todo','Todo',ALL.length);
   Object.keys(g).forEach(k=>{h+='<div class="navg">'+esc(k)+'</div>'+g[k].map(c=>nb(c.id,c.nombre,c.cuenta||c.items.length,c.color)).join('')});
   h+='<div class="navg">BigQuery</div>'+nb('bq','Reportes',(window.BQ||{objetos:[]}).objetos.length,'#4285f4');
+  h+='<div class="navg">SAP</div>'+nb('sapt','Transacciones',SAP.length,'#0a8fdb');
   $('#nav').innerHTML=h;
 }
 function go(v,keep){
   if(!VIEWS.includes(v))v='inicio';
   if(v!==view){fil='';gfil=''}view=v;$('#q').value='';
   const m=$('#main');
-  m.innerHTML=v==='prog'?(window.PROG?PROG.html():''):v==='inicio'?vInicio():v==='flujo'?vFlujo():v==='marco'?vMarco():v==='salud'?vSalud():v==='bq'?vBq():v==='todo'?vTodo():vCat(v);
+  m.innerHTML=v==='prog'?(window.PROG?PROG.html():''):v==='inicio'?vInicio():v==='flujo'?vFlujo():v==='marco'?vMarco():v==='salud'?vSalud():v==='bq'?vBq():v==='todo'?vTodo():v==='sapt'?vSap():vCat(v);if(v==='sapt')sapList();
   document.querySelectorAll('.nb').forEach(b=>b.classList.toggle('on',b.dataset.v===v));if(v==='prog'&&window.PROG)PROG.init();
   const on=$('.nb.on');if(on&&on.scrollIntoView&&getComputedStyle($('#nav')).flexDirection==='row')on.scrollIntoView({block:'nearest',inline:'center'});
   try{localStorage.setItem('inf-view',v)}catch(e){}
